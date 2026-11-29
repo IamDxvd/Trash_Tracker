@@ -30,7 +30,7 @@ public class DispositivoConocidoService {
 
         if (dispositivoConocidoDTO.getUsuarioId() != null) {
             Usuario usuario = usuarioRepository.findById(dispositivoConocidoDTO.getUsuarioId())
-                    .orElseThrow(() -> new RuntimeException("Usuario no encontrado con ID: " + dispositivoConocidoDTO.getUsuarioId()));
+                    .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Usuario no encontrado con ID: " + dispositivoConocidoDTO.getUsuarioId()));
             dispositivoConocido.setUsuario(usuario);
         }
         return dispositivoConocidoRepository.save(dispositivoConocido);
@@ -53,11 +53,11 @@ public class DispositivoConocidoService {
             }
             if (dispositivoConocidoDTO.getUsuarioId() != null) {
                 Usuario usuario = usuarioRepository.findById(dispositivoConocidoDTO.getUsuarioId())
-                        .orElseThrow(() -> new RuntimeException("Usuario no encontrado con ID: " + dispositivoConocidoDTO.getUsuarioId()));
+                        .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Usuario no encontrado con ID: " + dispositivoConocidoDTO.getUsuarioId()));
                 existente.setUsuario(usuario);
             }
             return dispositivoConocidoRepository.save(existente);
-        }).orElseThrow(() -> new RuntimeException("Dispositivo conocido no encontrado con ID: " + id));
+        }).orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Dispositivo conocido no encontrado con ID: " + id));
     }
 
     @Transactional

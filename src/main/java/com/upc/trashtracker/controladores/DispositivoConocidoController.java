@@ -1,50 +1,65 @@
 package com.upc.trashtracker.controladores;
 
-import com.upc.trashtracker.dto.DispositivoConocidoDTO;
-import org.springframework.security.access.prepost.PreAuthorize;
-
-import com.upc.trashtracker.entidades.DispositivoConocido;
-import com.upc.trashtracker.servicios.DispositivoConocidoService;
-import org.springframework.beans.factory.annotation.Autowired;
+import com.upc.trashtracker.dto.*;
+import com.upc.trashtracker.dto.respuesta.*;
+import com.upc.trashtracker.entidades.*;
+import com.upc.trashtracker.repositorio.*;
+import com.upc.trashtracker.security.services.AccesoIntegracion;
+import com.upc.trashtracker.servicios.*;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+import static com.upc.trashtracker.controladores.Rutas.*;
+
 @RestController
 @RequestMapping("/api/dispositivo-conocido")
 @PreAuthorize("hasAnyRole('CIUDADANO', 'ADMINISTRADOR')")
+@RequiredArgsConstructor
 public class DispositivoConocidoController {
+    private final DispositivoConocidoService servicio;
+    private final DispositivoConocidoRepository repositorio;
+    private final AccesoIntegracion acceso;
 
-    @Autowired
-    private DispositivoConocidoService dispositivoConocidoService;
-
-    @PostMapping("/insertar")
-    public ResponseEntity<DispositivoConocido> guardar(@RequestBody DispositivoConocidoDTO dispositivoConocidoDTO) {
-        return new ResponseEntity<>(dispositivoConocidoService.guardar(dispositivoConocidoDTO), HttpStatus.CREATED);
+    @PostMapping({INSERTAR, REGISTRAR})
+    public ResponseEntity<DispositivoConocidoRespuesta> guardar(@RequestBody DispositivoConocidoDTO dto) {
+        dto.setUsuarioId(acceso.usuarioDestino(dto.getUsuarioId()));
+        return new ResponseEntity<>(DispositivoConocidoRespuesta.de(servicio.guardar(dto)), HttpStatus.CREATED);
     }
 
-    @GetMapping("/listar")
-    public ResponseEntity<List<DispositivoConocido>> listarTodos() {
-        return ResponseEntity.ok(dispositivoConocidoService.listarTodos());
+    @GetMapping({LISTAR, LISTADO})
+    public List<DispositivoConocidoRespuesta> listar() {
+        List<DispositivoConocido> lista = acceso.esAdmin() ? servicio.listarTodos()
+                : repositorio.findByUsuarioIdUsuario(acceso.usuarioActualId());
+        return mapear(lista, DispositivoConocidoRespuesta::de);
     }
 
-    @GetMapping("/buscar-por-Id/{id}")
-    public ResponseEntity<DispositivoConocido> buscarPorId(@PathVariable Long id) {
-        return dispositivoConocidoService.buscarPorId(id)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+    @GetMapping({BUSCAR, BUSCAR_ANTIGUO})
+    public DispositivoConocidoRespuesta buscarPorId(@PathVariable Long id) {
+        return DispositivoConocidoRespuesta.de(obtenerPropio(id));
     }
 
-    @PutMapping("/actualizar/{id}")
-    public ResponseEntity<DispositivoConocido> actualizar(@PathVariable Long id, @RequestBody DispositivoConocidoDTO dispositivoConocidoDTO) {
-        return ResponseEntity.ok(dispositivoConocidoService.actualizar(id, dispositivoConocidoDTO));
+    @PutMapping({ACTUALIZAR, MODIFICAR})
+    public DispositivoConocidoRespuesta actualizar(@PathVariable Long id, @RequestBody DispositivoConocidoDTO dto) {
+        obtenerPropio(id);
+        if (!acceso.esAdmin()) dto.setUsuarioId(null);
+        return DispositivoConocidoRespuesta.de(servicio.actualizar(id, dto));
     }
 
-    @DeleteMapping("/eliminar/{id}")
+    @DeleteMapping({ELIMINAR, BORRAR})
     public ResponseEntity<Void> eliminar(@PathVariable Long id) {
-        dispositivoConocidoService.eliminar(id);
+        obtenerPropio(id);
+        servicio.eliminar(id);
         return ResponseEntity.noContent().build();
+    }
+
+    private DispositivoConocido obtenerPropio(Long id) {
+        DispositivoConocido d = o404(servicio.buscarPorId(id), "Dispositivo conocido", id);
+        acceso.exigirPropietarioOAdmin(d.getUsuario() != null ? d.getUsuario().getIdUsuario() : null);
+        return d;
     }
 }
