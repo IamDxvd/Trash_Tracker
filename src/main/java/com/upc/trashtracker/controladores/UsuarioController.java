@@ -1,66 +1,67 @@
 package com.upc.trashtracker.controladores;
 
-import com.upc.trashtracker.dto.ActualizarPerfilDTO;
-import org.springframework.security.access.prepost.PreAuthorize;
-
-import com.upc.trashtracker.entidades.Usuario;
-import com.upc.trashtracker.servicios.UsuarioService;
-import org.springframework.beans.factory.annotation.Autowired;
+import com.upc.trashtracker.dto.*;
+import com.upc.trashtracker.dto.respuesta.*;
+import com.upc.trashtracker.entidades.*;
+import com.upc.trashtracker.repositorio.*;
+import com.upc.trashtracker.security.services.AccesoIntegracion;
+import com.upc.trashtracker.servicios.*;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+import static com.upc.trashtracker.controladores.Rutas.*;
+
 @RestController
 @RequestMapping("/api/usuario")
 @PreAuthorize("hasAnyRole('CIUDADANO', 'ADMINISTRADOR')")
+@RequiredArgsConstructor
 public class UsuarioController {
-
-    @Autowired
-    private UsuarioService usuarioService;
-
-    @PreAuthorize("hasRole('ADMINISTRADOR')")
-    @PostMapping("/insertar")
-    public ResponseEntity<Usuario> guardar(@RequestBody Usuario usuario) {
-        return new ResponseEntity<>(usuarioService.guardar(usuario), HttpStatus.CREATED);
-    }
+    private final UsuarioService servicio;
+    private final AccesoIntegracion acceso;
 
     @PreAuthorize("hasRole('ADMINISTRADOR')")
-    @GetMapping("/listar")
-    public ResponseEntity<List<Usuario>> listarTodos() {
-        return ResponseEntity.ok(usuarioService.listarTodos());
-    }
-
-    @GetMapping("/buscar-por-Id/{id}")
-    public ResponseEntity<Usuario> buscarPorId(@PathVariable Long id) {
-        return usuarioService.buscarPorId(id)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
-    }
-
-    @PutMapping("/actualizar/{id}")
-    public ResponseEntity<Usuario> actualizar(@PathVariable Long id, @RequestBody ActualizarPerfilDTO datos) {
-        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        boolean esAdmin = auth.getAuthorities().stream()
-                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMINISTRADOR"));
-
-        Usuario actual = usuarioService.buscarPorId(id).orElse(null);
-        if (actual == null) {
-            return ResponseEntity.notFound().build();
-        }
-        if (!esAdmin && !actual.getCorreo().equals(auth.getName())) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
-        }
-        return ResponseEntity.ok(usuarioService.actualizarPerfil(id, datos.getNombre(), datos.getIdiomaPreferido()));
+    @PostMapping({INSERTAR, REGISTRAR})
+    public ResponseEntity<UsuarioRespuesta> guardar(@RequestBody Usuario usuario) {
+        usuario.setIdUsuario(null);
+        return new ResponseEntity<>(UsuarioRespuesta.de(servicio.guardar(usuario)), HttpStatus.CREATED);
     }
 
     @PreAuthorize("hasRole('ADMINISTRADOR')")
-    @DeleteMapping("/eliminar/{id}")
+    @GetMapping({LISTAR, LISTADO})
+    public List<UsuarioRespuesta> listar() {
+        return mapear(servicio.listarTodos(), UsuarioRespuesta::de);
+    }
+
+    /** Perfil del usuario que inicio sesion (lo usa el frontend tras el login). */
+    @GetMapping("/yo")
+    public UsuarioRespuesta yo() {
+        Long id = acceso.usuarioActualId();
+        return UsuarioRespuesta.de(o404(servicio.buscarPorId(id), "Usuario", id));
+    }
+
+    /** Cada usuario solo puede ver su propio perfil; el administrador puede ver cualquiera. */
+    @GetMapping({BUSCAR, BUSCAR_ANTIGUO})
+    public UsuarioRespuesta buscarPorId(@PathVariable Long id) {
+        acceso.exigirPropietarioOAdmin(id);
+        return UsuarioRespuesta.de(o404(servicio.buscarPorId(id), "Usuario", id));
+    }
+
+    @PutMapping({ACTUALIZAR, MODIFICAR})
+    public UsuarioRespuesta actualizar(@PathVariable Long id, @RequestBody ActualizarPerfilDTO datos) {
+        o404(servicio.buscarPorId(id), "Usuario", id);
+        acceso.exigirPropietarioOAdmin(id);
+        return UsuarioRespuesta.de(servicio.actualizarPerfil(id, datos.getNombre(), datos.getIdiomaPreferido()));
+    }
+
+    @PreAuthorize("hasRole('ADMINISTRADOR')")
+    @DeleteMapping({ELIMINAR, BORRAR})
     public ResponseEntity<Void> eliminar(@PathVariable Long id) {
-        usuarioService.eliminar(id);
+        servicio.eliminar(id);
         return ResponseEntity.noContent().build();
     }
 }

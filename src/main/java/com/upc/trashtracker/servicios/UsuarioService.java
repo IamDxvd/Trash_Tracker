@@ -28,6 +28,39 @@ public class UsuarioService {
     @Autowired
     private PasswordEncoder passwordEncoder;
 
+    @Autowired
+    private com.upc.trashtracker.repositorio.AsistenciaEventoRepository asistencias;
+    @Autowired
+    private com.upc.trashtracker.repositorio.ReporteRepository reportesEstadisticas;
+
+    @Autowired
+    private com.upc.trashtracker.security.services.AccesoIntegracion accesoPerfil;
+    @Autowired
+    private FotoComunidadStorage fotosPerfil;
+
+    @Transactional
+    public Usuario actualizarMiPerfil(String nombre, String apodo, String idioma,
+            org.springframework.web.multipart.MultipartFile foto) {
+        if (nombre == null || nombre.isBlank() || nombre.strip().length() > 80
+                || apodo == null || apodo.strip().length() > 40
+                || !("es".equals(idioma) || "en".equals(idioma))) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, "Nombre, apodo o idioma no valido");
+        }
+        Usuario usuario = usuarioRepository.buscarParaActualizar(accesoPerfil.usuarioActualId())
+                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.NOT_FOUND, "Usuario no encontrado"));
+        usuario.setNombre(nombre.strip());
+        usuario.setApodo(apodo.strip());
+        usuario.setIdiomaPreferido(idioma);
+        if (foto != null) {
+            String anterior = usuario.getFotoPerfil();
+            usuario.setFotoPerfil(fotosPerfil.guardarFoto(foto));
+            fotosPerfil.borrarAlConfirmar(anterior);
+        }
+        return usuarioRepository.save(usuario);
+    }
+
     @Transactional
     public Usuario guardar(Usuario usuario) {
         usuario.setContrasenaHash(encriptar(usuario.getContrasenaHash()));
@@ -51,9 +84,59 @@ public class UsuarioService {
         return usuarioRepository.save(u);
     }
 
+    @Autowired
+    private com.upc.trashtracker.repositorio.GrupoRepository grupoRepository;
+
+    @Autowired
+    private com.upc.trashtracker.repositorio.EventoRepository eventoRepository;
+
+    @Autowired
+    private com.upc.trashtracker.repositorio.MiembroGrupoRepository miembroGrupoRepository;
+
     @Transactional
     public void eliminar(Long id) {
-        usuarioRepository.deleteById(id);
+        Usuario usuario = usuarioRepository.findById(id)
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("No existe el usuario " + id));
+        borrarConservandoComunidad(usuario);
+    }
+
+    /**
+     * Antes, borrar un usuario borraba en cascada sus grupos (con todos los miembros) y sus eventos.
+     * Ahora cada grupo pasa a otro miembro (prioridad: organizador, moderador, miembro) y sus eventos
+     * pasan al nuevo responsable. Solo se borra un grupo si no le queda ningun miembro.
+     */
+    private void borrarConservandoComunidad(Usuario usuario) {
+        Long id = usuario.getIdUsuario();
+        for (com.upc.trashtracker.entidades.Grupo grupo : grupoRepository.findByCreadorIdUsuario(id)) {
+            java.util.Optional<com.upc.trashtracker.entidades.MiembroGrupo> sucesor =
+                    miembroGrupoRepository.findByGrupoIdGrupo(grupo.getIdGrupo()).stream()
+                            .filter(m -> m.getUsuario() != null && !id.equals(m.getUsuario().getIdUsuario()))
+                            .min(java.util.Comparator.comparingInt(m -> prioridadRol(m.getRolEnGrupo())));
+            if (sucesor.isPresent()) {
+                com.upc.trashtracker.entidades.MiembroGrupo nuevo = sucesor.get();
+                nuevo.setRolEnGrupo(GrupoComunidadService.ROL_ORGANIZADOR);
+                grupo.setCreador(nuevo.getUsuario());
+                grupoRepository.save(grupo);
+            } else {
+                grupoRepository.delete(grupo);
+            }
+        }
+        grupoRepository.flush();
+        for (com.upc.trashtracker.entidades.Evento evento : eventoRepository.findByOrganizadorIdUsuario(id)) {
+            Usuario reemplazo = evento.getGrupo() != null ? evento.getGrupo().getCreador() : null;
+            evento.setOrganizador(reemplazo != null && !id.equals(reemplazo.getIdUsuario()) ? reemplazo : null);
+            eventoRepository.save(evento);
+        }
+        eventoRepository.flush();
+        usuario.getGruposCreados().clear();
+        usuario.getEventosOrganizados().clear();
+        usuarioRepository.delete(usuario);
+    }
+
+    private static int prioridadRol(String rol) {
+        if (GrupoComunidadService.ROL_ORGANIZADOR.equals(rol)) return 0;
+        if (GrupoComunidadService.ROL_MODERADOR.equals(rol)) return 1;
+        return 2;
     }
 
     // Si ya viene en BCrypt se deja igual; si es texto plano se encripta
@@ -71,14 +154,14 @@ public class UsuarioService {
         Usuario usuario = usuarioRepository.findById(idUsuario)
                 .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND, "Usuario no encontrado"));
 
-        int totalReportes = usuario.getReportes() != null ? usuario.getReportes().size() : 0;
-        int totalEventos = usuario.getAsistencias() != null ? usuario.getAsistencias().size() : 0;
+        int totalReportes = Math.toIntExact(reportesEstadisticas.countByUsuarioIdUsuario(idUsuario));
+        int totalEventos = Math.toIntExact(asistencias.contarAsistenciasReales(idUsuario, java.time.LocalDate.now()));
 
         return new UsuarioEstadisticasDTO(
                 usuario.getIdUsuario(),
                 usuario.getNombre(),
-                usuario.getPuntosTotales(),
-                usuario.getNivel(),
+                usuario.getPuntosTotales() == null ? 0 : usuario.getPuntosTotales(),
+                usuario.getNivel() == null ? 1 : usuario.getNivel(),
                 totalReportes,
                 totalEventos
         );
@@ -157,9 +240,8 @@ public class UsuarioService {
     @Transactional
     @org.springframework.security.access.prepost.PreAuthorize("@accesoIntegracion.esPropietario(#idUsuario)")
     public void eliminarCuenta(Long idUsuario) {
-        if (!usuarioRepository.existsById(idUsuario)) {
-            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND, "Usuario no encontrado");
-        }
-        usuarioRepository.deleteById(idUsuario);
+        Usuario usuario = usuarioRepository.findById(idUsuario)
+                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND, "Usuario no encontrado"));
+        borrarConservandoComunidad(usuario);
     }
 }
