@@ -1,6 +1,5 @@
 package com.upc.trashtracker.entidades;
 
-import com.fasterxml.jackson.annotation.JsonBackReference;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 import lombok.AllArgsConstructor;
@@ -25,14 +24,17 @@ public class Canje {
     @Column(name = "estado")
     private String estado;
 
+    @Column(name = "puntos_consumidos")
+    private Integer puntosConsumidos;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "usuario_id")
-    @JsonBackReference
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private Usuario usuario;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "recompensa_id")
-    @JsonBackReference
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private Recompensa recompensa;
 
 }
