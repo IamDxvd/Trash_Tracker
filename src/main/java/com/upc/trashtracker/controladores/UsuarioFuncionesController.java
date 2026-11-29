@@ -11,6 +11,14 @@ import java.util.List;
 public class UsuarioFuncionesController {
     private final UsuarioService usuarios;
     public UsuarioFuncionesController(UsuarioService usuarios) { this.usuarios = usuarios; }
+    @PutMapping(value = "/yo/perfil", consumes = "multipart/form-data")
+    public com.upc.trashtracker.dto.respuesta.UsuarioRespuesta actualizarPerfil(
+            @RequestParam String nombre, @RequestParam String apodo,
+            @RequestParam String idiomaPreferido,
+            @RequestParam(required = false) org.springframework.web.multipart.MultipartFile foto) {
+        return com.upc.trashtracker.dto.respuesta.UsuarioRespuesta.de(
+                usuarios.actualizarMiPerfil(nombre, apodo, idiomaPreferido, foto));
+    }
     @GetMapping("/{id}/estadisticas")
     public UsuarioEstadisticasDTO estadisticas(@PathVariable Long id) { return usuarios.obtenerEstadisticas(id); }
     @PostMapping("/actualizar-nivel/{id}")
