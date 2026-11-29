@@ -43,6 +43,14 @@ public class ReporteService {
     @Autowired
     private FileStorageService fileStorageService;
 
+    @Autowired
+    private PuntosAccionService puntosAccionService;
+    @Autowired
+    private LogrosAutomaticosService logrosAutomaticos;
+
+    @Autowired
+    private jakarta.persistence.EntityManager entityManager;
+
     private static final String ESTADO_INICIAL = "ACTIVO";
 
     /**
@@ -72,19 +80,17 @@ public class ReporteService {
         reporte.setEstado(ESTADO_INICIAL);
         reporte.setFechaHora(LocalDateTime.now());               // HU023: fecha/hora automática del servidor
 
-        Reporte guardado = reporteRepository.save(reporte);
+        Reporte guardado = reporteRepository.saveAndFlush(reporte);
+        logrosAutomaticos.evaluar(usuario.getIdUsuario());
         return toResponse(guardado);
     }
 
     /**
      * HU024: historial de reportes del usuario autenticado.
-     * Nota: mientras no exista Spring Security/JWT, el id de usuario se recibe
-     * explícitamente (query param) en vez de tomarse del token de sesión.
+     * El controlador toma el usuario del JWT (un administrador puede consultar otro).
      */
     public List<ReporteResponse> listarPorUsuario(Long usuarioId) {
-        return reporteRepository.findAll().stream()
-                .filter(r -> r.getUsuario() != null && usuarioId.equals(r.getUsuario().getIdUsuario()))
-                .sorted((a, b) -> b.getFechaHora().compareTo(a.getFechaHora())) // más reciente primero
+        return reporteRepository.findByUsuarioIdUsuarioOrderByFechaHoraDesc(usuarioId).stream()
                 .map(this::toResponse)
                 .collect(Collectors.toList());
     }
@@ -93,22 +99,23 @@ public class ReporteService {
      * HU028: eliminar un reporte propio. Verifica que quien elimina sea el dueño.
      */
     @Transactional
-    public void eliminarReporte(Long idReporte, Long usuarioId) {
-        Reporte reporte = reporteRepository.findById(idReporte)
+    public void eliminarReporte(Long idReporte, Long usuarioId, boolean esAdmin) {
+        Reporte reporte = reporteRepository.buscarParaActualizar(idReporte)
                 .orElseThrow(() -> new EntityNotFoundException(
                         "No existe el reporte con id " + idReporte));
 
-        if (reporte.getUsuario() == null || !reporte.getUsuario().getIdUsuario().equals(usuarioId)) {
+        if (!esAdmin && (reporte.getUsuario() == null || !reporte.getUsuario().getIdUsuario().equals(usuarioId))) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "No puedes eliminar un reporte que no te pertenece.");
         }
 
+        fileStorageService.eliminarFotoTrasConfirmar(reporte.getFotoUrl());
         reporteRepository.deleteById(idReporte);
     }
 
     /**
      * HU030: notificación de confirmación al enviar un reporte.
-     * Se invoca aparte de la creación (POST /api/reports/{id}/notify-confirmation)
+     * Se invoca aparte de la creación (POST /api/reportes/notificar-confirmacion/{id})
      * para permitir reintentos desde el frontend si el push/correo falla.
      */
     @Transactional
@@ -146,72 +153,118 @@ public class ReporteService {
     }
 
     // Funciones adicionales integradas del backend unificado.
-    @Transactional
-    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMINISTRADOR')")
-    public Reporte guardar(Reporte reporte) {
-        return reporteRepository.save(reporte);
-    }
+    private static final java.util.Set<String> ESTADOS = java.util.Set.of("ACTIVO", "EN_PROCESO", "LIMPIADO");
 
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('CIUDADANO', 'ADMINISTRADOR')")
-    public List<Reporte> listarTodos() {
-        return reporteRepository.findAll();
-    }
-
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('CIUDADANO', 'ADMINISTRADOR')")
     public Optional<Reporte> buscarPorId(Long id) {
         return reporteRepository.findById(id);
     }
 
     @Transactional
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMINISTRADOR')")
-    public Reporte actualizar(Long id, Reporte reporte) {
-        reporte.setIdReporte(id);
-        return reporteRepository.save(reporte);
+    public ReporteResponse guardarAdmin(com.upc.trashtracker.dto.ReporteAdminDTO dto) {
+        if (dto.getUsuarioId() == null) {
+            throw new IllegalArgumentException("El usuarioId es obligatorio");
+        }
+        Reporte reporte = new Reporte();
+        reporte.setUsuario(usuarioRepository.findById(dto.getUsuarioId())
+                .orElseThrow(() -> new EntityNotFoundException("No existe el usuario con id " + dto.getUsuarioId())));
+        reporte.setFechaHora(LocalDateTime.now());
+        reporte.setEstado(ESTADO_INICIAL);
+        aplicar(reporte, dto);
+        reporteRepository.saveAndFlush(reporte);
+        puntosAccionService.acreditarReporteResuelto(reporte);
+        return guardarConLogros(reporte);
+    }
+
+    /** Solo cambia los campos enviados; el autor y la foto se conservan. */
+    @Transactional
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMINISTRADOR')")
+    public ReporteResponse actualizarAdmin(Long id, com.upc.trashtracker.dto.ReporteAdminDTO dto) {
+        Reporte reporte = buscarParaActualizar404(id);
+        aplicar(reporte, dto);
+        if (dto.getEstado() != null) puntosAccionService.acreditarReporteResuelto(reporte);
+        return guardarConLogros(reporte);
+    }
+
+    private void aplicar(Reporte reporte, com.upc.trashtracker.dto.ReporteAdminDTO dto) {
+        if (dto.getDescripcion() != null) reporte.setDescripcion(dto.getDescripcion());
+        if (dto.getLatitud() != null) reporte.setLatitud(dto.getLatitud());
+        if (dto.getLongitud() != null) reporte.setLongitud(dto.getLongitud());
+        if (dto.getEstado() != null) reporte.setEstado(validarEstado(dto.getEstado()));
+        if (dto.getTipoResiduoId() != null) {
+            reporte.setTipoResiduo(tipoResiduoRepository.findById(dto.getTipoResiduoId())
+                    .orElseThrow(() -> new EntityNotFoundException("No existe el tipo de residuo con id " + dto.getTipoResiduoId())));
+        }
     }
 
     @Transactional
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMINISTRADOR')")
     public void eliminar(Long id) {
+        Reporte reporte = buscarParaActualizar404(id);
+        fileStorageService.eliminarFotoTrasConfirmar(reporte.getFotoUrl());
         reporteRepository.deleteById(id);
     }
 
     @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('CIUDADANO', 'ADMINISTRADOR')")
-    public List<Reporte> listarMapa() {
-        return reporteRepository.findAll();
+    public List<ReporteResponse> listarMapa() {
+        return reporteRepository.findAll().stream().map(this::toResponse).toList();
     }
 
     @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('CIUDADANO', 'ADMINISTRADOR')")
-    public List<Reporte> filtrarPorTipo(String tipo) {
-        return reporteRepository.findByTipoResiduoNombre(tipo);
+    public List<ReporteResponse> filtrarPorTipo(String tipo) {
+        return reporteRepository.findByTipoResiduoNombre(tipo).stream().map(this::toResponse).toList();
     }
 
     @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('CIUDADANO', 'ADMINISTRADOR')")
-    public List<Reporte> buscar(String texto) {
-        return reporteRepository.findByDescripcionContainingIgnoreCase(texto);
+    public List<ReporteResponse> buscar(String texto) {
+        return reporteRepository.findByDescripcionContainingIgnoreCase(texto).stream().map(this::toResponse).toList();
+    }
+
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('CIUDADANO', 'ADMINISTRADOR')")
+    public ReporteResponse detalle(Long id) {
+        return toResponse(buscar404(id));
     }
 
     @Transactional
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMINISTRADOR')")
-    public Reporte marcarLimpio(Long id) {
-        Reporte reporte = reporteRepository.findById(id)
-                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND, "Reporte no encontrado"));
-
+    public ReporteResponse marcarLimpio(Long id) {
+        Reporte reporte = buscarParaActualizar404(id);
         reporte.setEstado("LIMPIADO");
-
-        return reporteRepository.save(reporte);
+        puntosAccionService.acreditarReporteResuelto(reporte);
+        return guardarConLogros(reporte);
     }
 
     @Transactional
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMINISTRADOR')")
-    public Reporte actualizarEstado(Long id, String estado) {
-        if (estado == null || !java.util.Set.of("ACTIVO", "EN_PROCESO", "LIMPIADO").contains(estado)) {
+    public ReporteResponse actualizarEstado(Long id, String estado) {
+        Reporte reporte = buscarParaActualizar404(id);
+        reporte.setEstado(validarEstado(estado));
+        puntosAccionService.acreditarReporteResuelto(reporte);
+        return guardarConLogros(reporte);
+    }
+
+    private static String validarEstado(String estado) {
+        if (estado == null || !ESTADOS.contains(estado)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Estado permitido: ACTIVO, EN_PROCESO o LIMPIADO");
         }
-        Reporte reporte = reporteRepository.findById(id)
-                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND, "Reporte no encontrado"));
+        return estado;
+    }
 
-        reporte.setEstado(estado);
+    private Reporte buscar404(Long id) {
+        return reporteRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("No existe el reporte con id " + id));
+    }
 
-        return reporteRepository.save(reporte);
+    private ReporteResponse guardarConLogros(Reporte reporte) {
+        reporteRepository.saveAndFlush(reporte);
+        if (reporte.getUsuario() != null) logrosAutomaticos.evaluar(reporte.getUsuario().getIdUsuario());
+        return toResponse(reporte);
+    }
+
+    private Reporte buscarParaActualizar404(Long id) {
+        Reporte reporte = reporteRepository.buscarParaActualizar(id)
+                .orElseThrow(() -> new EntityNotFoundException("No existe el reporte con id " + id));
+        entityManager.refresh(reporte, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        return reporte;
     }
 }
