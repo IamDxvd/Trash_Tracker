@@ -1,6 +1,5 @@
 package com.upc.trashtracker.entidades;
 
-import com.fasterxml.jackson.annotation.JsonBackReference;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -20,7 +19,7 @@ public class Reporte {
     @Column(name = "id_reporte")
     private Long idReporte;
 
-    @Column(name = "descripcion")
+    @Column(name = "descripcion", length = 1000)
     private String descripcion;
 
     @Column(name = "foto_url")
@@ -35,17 +34,20 @@ public class Reporte {
     @Column(name = "estado")
     private String estado;
 
+    @Column(name = "puntos_acreditados")
+    private Boolean puntosAcreditados;
+
     @Column(name = "fecha_hora")
     private LocalDateTime fechaHora;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "usuario_id")
-    @JsonBackReference
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private Usuario usuario;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "tipo_residuo_id")
-    @JsonBackReference
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private TipoResiduo tipoResiduo;
 
 }
