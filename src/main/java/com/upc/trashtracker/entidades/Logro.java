@@ -1,6 +1,5 @@
 package com.upc.trashtracker.entidades;
 
-import com.fasterxml.jackson.annotation.JsonManagedReference;
 import jakarta.persistence.*;
 import java.util.ArrayList;
 import java.util.List;
@@ -26,8 +25,15 @@ public class Logro {
     @Column(name = "criterio")
     private String criterio;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "tipo_criterio")
+    private TipoCriterioLogro tipoCriterio;
+
+    @Column(name = "cantidad_objetivo")
+    private Integer cantidadObjetivo;
+
     @OneToMany(mappedBy = "logro", cascade = CascadeType.ALL, orphanRemoval = true)
-    @JsonManagedReference
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private List<LogroUsuario> logrosUsuario = new ArrayList<>();
 
 }
