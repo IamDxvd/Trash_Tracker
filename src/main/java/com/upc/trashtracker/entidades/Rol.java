@@ -1,6 +1,5 @@
 package com.upc.trashtracker.entidades;
 
-import com.fasterxml.jackson.annotation.JsonManagedReference;
 import jakarta.persistence.*;
 import java.util.ArrayList;
 import java.util.List;
@@ -26,8 +25,8 @@ public class Rol {
     @Column(name = "descripcion")
     private String descripcion;
 
-    @OneToMany(mappedBy = "rol", cascade = CascadeType.ALL, orphanRemoval = true)
-    @JsonManagedReference
+    @OneToMany(mappedBy = "rol")
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private List<Usuario> usuarios = new ArrayList<>();
 
 }

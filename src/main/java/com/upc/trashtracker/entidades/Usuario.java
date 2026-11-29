@@ -1,7 +1,7 @@
 package com.upc.trashtracker.entidades;
 
-import com.fasterxml.jackson.annotation.JsonBackReference;
-import com.fasterxml.jackson.annotation.JsonManagedReference;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import java.util.ArrayList;
@@ -25,6 +25,12 @@ public class Usuario {
     @Column(name = "nombre")
     private String nombre;
 
+    @Column(name = "apodo", length = 40)
+    private String apodo;
+
+    @Column(name = "foto_perfil")
+    private String fotoPerfil;
+
     @Column(name = "correo")
     private String correo;
 
@@ -44,63 +50,65 @@ public class Usuario {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "rol_id")
-    @JsonBackReference
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private Rol rol;
 
     @OneToMany(mappedBy = "usuario", cascade = CascadeType.ALL, orphanRemoval = true)
-    @JsonManagedReference
+    @JsonIgnore
     private List<CuentaVinculada> cuentasVinculadas = new ArrayList<>();
 
     @OneToMany(mappedBy = "usuario", cascade = CascadeType.ALL, orphanRemoval = true)
-    @JsonManagedReference
+    @JsonIgnore
     private List<DispositivoConocido> dispositivosConocidos = new ArrayList<>();
 
     @OneToMany(mappedBy = "usuario", cascade = CascadeType.ALL, orphanRemoval = true)
-    @JsonManagedReference
+    @JsonIgnore
     private List<Reporte> reportes = new ArrayList<>();
 
-    @OneToMany(mappedBy = "creador", cascade = CascadeType.ALL, orphanRemoval = true)
-    @JsonManagedReference
+    // Sin cascada: al borrar el usuario, UsuarioService reasigna estos registros
+    @OneToMany(mappedBy = "creador")
+    @JsonIgnore
     private List<Grupo> gruposCreados = new ArrayList<>();
 
     @OneToMany(mappedBy = "usuario", cascade = CascadeType.ALL, orphanRemoval = true)
-    @JsonManagedReference
+    @JsonIgnore
     private List<MiembroGrupo> membresias = new ArrayList<>();
 
-    @OneToMany(mappedBy = "organizador", cascade = CascadeType.ALL, orphanRemoval = true)
-    @JsonManagedReference
+    // Sin cascada: al borrar el usuario, UsuarioService reasigna estos registros
+    @OneToMany(mappedBy = "organizador")
+    @JsonIgnore
     private List<Evento> eventosOrganizados = new ArrayList<>();
 
     @OneToMany(mappedBy = "usuario", cascade = CascadeType.ALL, orphanRemoval = true)
-    @JsonManagedReference
+    @JsonIgnore
     private List<AsistenciaEvento> asistencias = new ArrayList<>();
 
     @OneToMany(mappedBy = "usuario", cascade = CascadeType.ALL, orphanRemoval = true)
-    @JsonManagedReference
+    @JsonIgnore
     private List<FotoEvento> fotosEvento = new ArrayList<>();
 
     @OneToMany(mappedBy = "usuario", cascade = CascadeType.ALL, orphanRemoval = true)
-    @JsonManagedReference
+    @JsonIgnore
     private List<Mensaje> mensajes = new ArrayList<>();
 
     @OneToMany(mappedBy = "usuario", cascade = CascadeType.ALL, orphanRemoval = true)
-    @JsonManagedReference
+    @JsonIgnore
     private List<HistorialPuntos> historialPuntos = new ArrayList<>();
 
     @OneToMany(mappedBy = "usuario", cascade = CascadeType.ALL, orphanRemoval = true)
-    @JsonManagedReference
+    @JsonIgnore
     private List<Canje> canjes = new ArrayList<>();
 
     @OneToMany(mappedBy = "usuario", cascade = CascadeType.ALL, orphanRemoval = true)
-    @JsonManagedReference
+    @JsonIgnore
     private List<LogroUsuario> logrosObtenidos = new ArrayList<>();
 
     @OneToMany(mappedBy = "usuario", cascade = CascadeType.ALL, orphanRemoval = true)
-    @JsonManagedReference
+    @JsonIgnore
     private List<Notificacion> notificaciones = new ArrayList<>();
 
     @OneToOne(mappedBy = "usuario", cascade = CascadeType.ALL)
-    @JsonManagedReference
+    @JsonIgnore
     private ConversacionChatbot conversacionChatbot;
 
 }
