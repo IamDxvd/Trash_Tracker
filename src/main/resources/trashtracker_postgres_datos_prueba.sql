@@ -123,7 +123,7 @@ CREATE TABLE mensaje (
 
 CREATE TABLE reporte (
                          id_reporte BIGSERIAL PRIMARY KEY,
-                         descripcion VARCHAR(255),
+                         descripcion VARCHAR(1000),
                          foto_url VARCHAR(255),
                          latitud DECIMAL(9,6),
                          longitud DECIMAL(9,6),
@@ -145,6 +145,7 @@ CREATE TABLE canje (
                        id_canje BIGSERIAL PRIMARY KEY,
                        fecha TIMESTAMP,
                        estado VARCHAR(20),
+                       puntos_consumidos INT,
                        usuario_id BIGINT,
                        recompensa_id BIGINT
 );
