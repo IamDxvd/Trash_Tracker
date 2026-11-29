@@ -6,4 +6,5 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface DispositivoConocidoRepository extends JpaRepository<DispositivoConocido, Long> {
+    java.util.List<DispositivoConocido> findByUsuarioIdUsuario(Long idUsuario);
 }

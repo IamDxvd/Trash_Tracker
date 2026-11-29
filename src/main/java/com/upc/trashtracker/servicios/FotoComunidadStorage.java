@@ -19,6 +19,17 @@ import java.util.UUID;
 @Service
 public class FotoComunidadStorage {
     @Value("${app.upload.dir:uploads/reportes}") private String uploadDir;
+    public void borrarAlConfirmar(String url) {
+        if (url == null || !url.matches("/files/[0-9a-fA-F-]{36}\\.png")) return;
+        Path archivo = Paths.get(uploadDir).resolve(url.substring("/files/".length()));
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void afterCommit() {
+                try { Files.deleteIfExists(archivo); }
+                catch (IOException e) { org.slf4j.LoggerFactory.getLogger(FotoComunidadStorage.class)
+                        .warn("No se pudo limpiar la foto de perfil anterior", e); }
+            }
+        });
+    }
     public String guardarFoto(MultipartFile foto) {
         if (foto == null || foto.isEmpty() || foto.getSize() > 10 * 1024 * 1024) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Foto obligatoria; maximo 10 MB");

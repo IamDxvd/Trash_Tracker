@@ -1,64 +1,61 @@
 package com.upc.trashtracker.controladores;
 
-import com.upc.trashtracker.dto.RolDTO;
-import org.springframework.http.HttpStatusCode;
-import org.springframework.security.access.prepost.PreAuthorize;
-
-import com.upc.trashtracker.entidades.Rol;
-import com.upc.trashtracker.servicios.RolService;
-import org.springframework.beans.factory.annotation.Autowired;
+import com.upc.trashtracker.dto.*;
+import com.upc.trashtracker.dto.respuesta.*;
+import com.upc.trashtracker.entidades.*;
+import com.upc.trashtracker.repositorio.*;
+import com.upc.trashtracker.security.services.AccesoIntegracion;
+import com.upc.trashtracker.servicios.*;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+import static com.upc.trashtracker.controladores.Rutas.*;
+
 @RestController
 @RequestMapping("/api/rol")
 @PreAuthorize("hasRole('ADMINISTRADOR')")
+@RequiredArgsConstructor
 public class RolController {
+    private final RolService servicio;
+    private final UsuarioRepository usuarios;
 
-    @Autowired
-    private RolService rolService;
-
-    @PostMapping("/insertar")
-    public ResponseEntity<Rol> guardar(@RequestBody RolDTO rolDTO) {
-        if (rolDTO.getNombreRol() == null || rolDTO.getNombreRol().isEmpty()) {
-            return ResponseEntity.badRequest().build();
-        }
-
-        return new ResponseEntity<>(rolService.crear(rolDTO.getNombreRol(), rolDTO.getDescripcion()), HttpStatus.CREATED);
+    @PostMapping({INSERTAR, REGISTRAR})
+    public ResponseEntity<RolRespuesta> guardar(@RequestBody RolDTO dto) {
+        if (dto.getNombreRol() == null || dto.getNombreRol().isBlank()) throw new IllegalArgumentException("El nombre del rol es obligatorio");
+        return new ResponseEntity<>(RolRespuesta.de(servicio.crear(dto.getNombreRol(), dto.getDescripcion())), HttpStatus.CREATED);
     }
 
-    @GetMapping("/listar")
-    public ResponseEntity<List<Rol>> listarTodos() {
-        return ResponseEntity.ok(rolService.listarTodos());
+    @GetMapping({LISTAR, LISTADO})
+    public List<RolRespuesta> listar() {
+        return mapear(servicio.listarTodos(), RolRespuesta::de);
     }
 
-    @GetMapping("/buscar-por-Id/{id}")
-    public ResponseEntity<Rol> buscarPorId(@PathVariable Long id) {
-        return rolService.buscarPorId(id)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+    @GetMapping({BUSCAR, BUSCAR_ANTIGUO})
+    public RolRespuesta buscarPorId(@PathVariable Long id) {
+        return RolRespuesta.de(o404(servicio.buscarPorId(id), "Rol", id));
     }
 
-    @PutMapping("/actualizar/{id}")
-    public ResponseEntity<Rol> actualizar(@PathVariable Long id, @RequestBody RolDTO rolDTO) {
-        if (id == 1 || id == 2) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
-        }
-        if (rolService.buscarPorId(id).isEmpty()) {
-            return ResponseEntity.notFound().build();
-        }
-        return ResponseEntity.ok(rolService.actualizarDatos(id, rolDTO.getNombreRol(), rolDTO.getDescripcion()));
+    @PutMapping({ACTUALIZAR, MODIFICAR})
+    public RolRespuesta actualizar(@PathVariable Long id, @RequestBody RolDTO dto) {
+        if (dto.getNombreRol() == null || dto.getNombreRol().isBlank()) throw new IllegalArgumentException("El nombre del rol es obligatorio");
+        o404(servicio.buscarPorId(id), "Rol", id);
+        return RolRespuesta.de(servicio.actualizarDatos(id, dto.getNombreRol(), dto.getDescripcion()));
     }
 
-    @DeleteMapping("/eliminar/{id}")
+    /** No se borra un rol que todavia tiene usuarios (antes se borraban los usuarios en cascada). */
+    @DeleteMapping({ELIMINAR, BORRAR})
     public ResponseEntity<Void> eliminar(@PathVariable Long id) {
-        if (id == 1 || id == 2) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        o404(servicio.buscarPorId(id), "Rol", id);
+        if (usuarios.existsByRolIdRol(id)) {
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.CONFLICT,
+                    "No se puede eliminar un rol que tiene usuarios asignados");
         }
-        rolService.eliminar(id);
+        servicio.eliminar(id);
         return ResponseEntity.noContent().build();
     }
 }

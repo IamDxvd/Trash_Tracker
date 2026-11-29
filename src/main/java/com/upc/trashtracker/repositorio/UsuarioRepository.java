@@ -16,4 +16,5 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @org.springframework.data.jpa.repository.Query("select e from Usuario e where e.idUsuario = :id")
     java.util.Optional<Usuario> buscarParaActualizar(@org.springframework.data.repository.query.Param("id") Long id);
+    boolean existsByRolIdRol(Long idRol);
 }

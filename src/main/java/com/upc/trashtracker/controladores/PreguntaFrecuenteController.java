@@ -1,53 +1,55 @@
 package com.upc.trashtracker.controladores;
 
-import com.upc.trashtracker.dto.PreguntaFrecuenteDTO;
-import org.springframework.security.access.prepost.PreAuthorize;
-
-import com.upc.trashtracker.entidades.PreguntaFrecuente;
-import com.upc.trashtracker.servicios.PreguntaFrecuenteService;
-import org.springframework.beans.factory.annotation.Autowired;
+import com.upc.trashtracker.dto.*;
+import com.upc.trashtracker.dto.respuesta.*;
+import com.upc.trashtracker.entidades.*;
+import com.upc.trashtracker.repositorio.*;
+import com.upc.trashtracker.security.services.AccesoIntegracion;
+import com.upc.trashtracker.servicios.*;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+import static com.upc.trashtracker.controladores.Rutas.*;
+
 @RestController
 @RequestMapping("/api/pregunta-frecuente")
 @PreAuthorize("hasAnyRole('CIUDADANO', 'ADMINISTRADOR')")
+@RequiredArgsConstructor
 public class PreguntaFrecuenteController {
-
-    @Autowired
-    private PreguntaFrecuenteService preguntaFrecuenteService;
+    private final PreguntaFrecuenteService servicio;
 
     @PreAuthorize("hasRole('ADMINISTRADOR')")
-    @PostMapping("/insertar")
-    public ResponseEntity<PreguntaFrecuente> guardar(@RequestBody PreguntaFrecuenteDTO preguntaFrecuenteDTO) {
-        return new ResponseEntity<>(preguntaFrecuenteService.guardar(preguntaFrecuenteDTO), HttpStatus.CREATED);
+    @PostMapping({INSERTAR, REGISTRAR})
+    public ResponseEntity<PreguntaFrecuenteRespuesta> guardar(@RequestBody PreguntaFrecuenteDTO dto) {
+        return new ResponseEntity<>(PreguntaFrecuenteRespuesta.de(servicio.guardar(dto)), HttpStatus.CREATED);
     }
 
-    @GetMapping("/listar")
-    public ResponseEntity<List<PreguntaFrecuente>> listarTodos() {
-        return ResponseEntity.ok(preguntaFrecuenteService.listarTodos());
+    @GetMapping({LISTAR, LISTADO})
+    public List<PreguntaFrecuenteRespuesta> listar() {
+        return mapear(servicio.listarTodos(), PreguntaFrecuenteRespuesta::de);
     }
 
-    @GetMapping("/buscar-por-Id/{id}")
-    public ResponseEntity<PreguntaFrecuente> buscarPorId(@PathVariable Long id) {
-        return preguntaFrecuenteService.buscarPorId(id)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+    @GetMapping({BUSCAR, BUSCAR_ANTIGUO})
+    public PreguntaFrecuenteRespuesta buscarPorId(@PathVariable Long id) {
+        return PreguntaFrecuenteRespuesta.de(o404(servicio.buscarPorId(id), "Pregunta frecuente", id));
     }
 
     @PreAuthorize("hasRole('ADMINISTRADOR')")
-    @PutMapping("/actualizar/{id}")
-    public ResponseEntity<PreguntaFrecuente> actualizar(@PathVariable Long id, @RequestBody PreguntaFrecuenteDTO preguntaFrecuenteDTO) {
-        return ResponseEntity.ok(preguntaFrecuenteService.actualizar(id, preguntaFrecuenteDTO));
+    @PutMapping({ACTUALIZAR, MODIFICAR})
+    public PreguntaFrecuenteRespuesta actualizar(@PathVariable Long id, @RequestBody PreguntaFrecuenteDTO dto) {
+        return PreguntaFrecuenteRespuesta.de(servicio.actualizar(id, dto));
     }
 
     @PreAuthorize("hasRole('ADMINISTRADOR')")
-    @DeleteMapping("/eliminar/{id}")
+    @DeleteMapping({ELIMINAR, BORRAR})
     public ResponseEntity<Void> eliminar(@PathVariable Long id) {
-        preguntaFrecuenteService.eliminar(id);
+        o404(servicio.buscarPorId(id), "Pregunta frecuente", id);
+        servicio.eliminar(id);
         return ResponseEntity.noContent().build();
     }
 }
