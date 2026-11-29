@@ -1,53 +1,55 @@
 package com.upc.trashtracker.controladores;
 
-import com.upc.trashtracker.dto.LogroDTO;
-import org.springframework.security.access.prepost.PreAuthorize;
-
-import com.upc.trashtracker.entidades.Logro;
-import com.upc.trashtracker.servicios.LogroService;
-import org.springframework.beans.factory.annotation.Autowired;
+import com.upc.trashtracker.dto.*;
+import com.upc.trashtracker.dto.respuesta.*;
+import com.upc.trashtracker.entidades.*;
+import com.upc.trashtracker.repositorio.*;
+import com.upc.trashtracker.security.services.AccesoIntegracion;
+import com.upc.trashtracker.servicios.*;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+import static com.upc.trashtracker.controladores.Rutas.*;
+
 @RestController
 @RequestMapping("/api/logro")
 @PreAuthorize("hasAnyRole('CIUDADANO', 'ADMINISTRADOR')")
+@RequiredArgsConstructor
 public class LogroController {
-
-    @Autowired
-    private LogroService logroService;
+    private final LogroService servicio;
 
     @PreAuthorize("hasRole('ADMINISTRADOR')")
-    @PostMapping("/registrar")
-    public ResponseEntity<Logro> guardar(@RequestBody LogroDTO logroDTO) {
-        return new ResponseEntity<>(logroService.guardar(logroDTO), HttpStatus.CREATED);
+    @PostMapping({INSERTAR, REGISTRAR})
+    public ResponseEntity<LogroRespuesta> guardar(@RequestBody LogroDTO dto) {
+        return new ResponseEntity<>(LogroRespuesta.de(servicio.guardar(dto)), HttpStatus.CREATED);
     }
 
-    @GetMapping("/listado")
-    public ResponseEntity<List<Logro>> listarTodos() {
-        return ResponseEntity.ok(logroService.listarTodos());
+    @GetMapping({LISTAR, LISTADO})
+    public List<LogroRespuesta> listar() {
+        return mapear(servicio.listarTodos(), LogroRespuesta::de);
     }
 
-    @GetMapping("/buscar-por-Id/{id}")
-    public ResponseEntity<Logro> buscarPorId(@PathVariable Long id) {
-        return logroService.buscarPorId(id)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+    @GetMapping({BUSCAR, BUSCAR_ANTIGUO})
+    public LogroRespuesta buscarPorId(@PathVariable Long id) {
+        return LogroRespuesta.de(o404(servicio.buscarPorId(id), "Logro", id));
     }
 
     @PreAuthorize("hasRole('ADMINISTRADOR')")
-    @PutMapping("/modificar/{id}")
-    public ResponseEntity<Logro> actualizar(@PathVariable Long id, @RequestBody LogroDTO logroDTO) {
-        return ResponseEntity.ok(logroService.actualizar(id, logroDTO));
+    @PutMapping({ACTUALIZAR, MODIFICAR})
+    public LogroRespuesta actualizar(@PathVariable Long id, @RequestBody LogroDTO dto) {
+        return LogroRespuesta.de(servicio.actualizar(id, dto));
     }
 
     @PreAuthorize("hasRole('ADMINISTRADOR')")
-    @DeleteMapping("/borrar/{id}")
+    @DeleteMapping({ELIMINAR, BORRAR})
     public ResponseEntity<Void> eliminar(@PathVariable Long id) {
-        logroService.eliminar(id);
+        o404(servicio.buscarPorId(id), "Logro", id);
+        servicio.eliminar(id);
         return ResponseEntity.noContent().build();
     }
 }

@@ -1,6 +1,5 @@
 package com.upc.trashtracker.entidades;
 
-import com.fasterxml.jackson.annotation.JsonBackReference;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 import lombok.AllArgsConstructor;
@@ -30,7 +29,7 @@ public class HistorialPuntos {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "usuario_id")
-    @JsonBackReference
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private Usuario usuario;
 
 }

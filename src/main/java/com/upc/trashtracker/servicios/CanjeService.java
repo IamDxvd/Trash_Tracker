@@ -33,20 +33,31 @@ public class CanjeService {
     @Autowired
     private RecompensaRepository recompensaRepository;
 
+    @Autowired
+    private UsuarioService usuarioService;
+
     @Transactional
     public Canje guardar(CanjeDTO canjeDTO) {
+        if (canjeDTO.getUsuarioId() == null || canjeDTO.getRecompensaId() == null) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,
+                    "El usuario y la recompensa son obligatorios para registrar un canje pendiente.");
+        }
+        if (esCompletado(canjeDTO.getEstado())) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
+                    "Los canjes completados deben originarse mediante la operación de canje, que descuenta saldo y registra el historial.");
+        }
         Canje canje = new Canje();
         canje.setFecha(canjeDTO.getFecha() != null ? canjeDTO.getFecha() : LocalDateTime.now());
         canje.setEstado(canjeDTO.getEstado() != null ? canjeDTO.getEstado() : "PENDIENTE");
 
         if (canjeDTO.getUsuarioId() != null) {
             Usuario usuario = usuarioRepository.findById(canjeDTO.getUsuarioId())
-                    .orElseThrow(() -> new RuntimeException("Usuario no encontrado con ID: " + canjeDTO.getUsuarioId()));
+                    .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Usuario no encontrado con ID: " + canjeDTO.getUsuarioId()));
             canje.setUsuario(usuario);
         }
         if (canjeDTO.getRecompensaId() != null) {
             Recompensa recompensa = recompensaRepository.findById(canjeDTO.getRecompensaId())
-                    .orElseThrow(() -> new RuntimeException("Recompensa no encontrada con ID: " + canjeDTO.getRecompensaId()));
+                    .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Recompensa no encontrada con ID: " + canjeDTO.getRecompensaId()));
             canje.setRecompensa(recompensa);
         }
         return canjeRepository.save(canje);
@@ -62,30 +73,74 @@ public class CanjeService {
 
     @Transactional
     public Canje actualizar(Long id, CanjeDTO canjeDTO) {
-        return canjeRepository.findById(id).map(existente -> {
-            if (canjeDTO.getFecha() != null) {
-                existente.setFecha(canjeDTO.getFecha());
-            }
-            if (canjeDTO.getEstado() != null) {
-                existente.setEstado(canjeDTO.getEstado());
-            }
-            if (canjeDTO.getUsuarioId() != null) {
-                Usuario usuario = usuarioRepository.findById(canjeDTO.getUsuarioId())
-                        .orElseThrow(() -> new RuntimeException("Usuario no encontrado con ID: " + canjeDTO.getUsuarioId()));
-                existente.setUsuario(usuario);
-            }
-            if (canjeDTO.getRecompensaId() != null) {
-                Recompensa recompensa = recompensaRepository.findById(canjeDTO.getRecompensaId())
-                        .orElseThrow(() -> new RuntimeException("Recompensa no encontrada con ID: " + canjeDTO.getRecompensaId()));
-                existente.setRecompensa(recompensa);
-            }
-            return canjeRepository.save(existente);
-        }).orElseThrow(() -> new RuntimeException("Canje no encontrado con ID: " + id));
+        Canje existente = canjeRepository.buscarParaActualizar(id)
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Canje no encontrado con ID: " + id));
+        boolean completado = esCompletado(existente.getEstado());
+        if (canjeDTO.getEstado() != null && esCompletado(canjeDTO.getEstado()) != completado) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
+                    "El estado de un canje no puede cambiar a o desde COMPLETADO por esta ruta.");
+        }
+        if (completado && ((canjeDTO.getUsuarioId() != null && (existente.getUsuario() == null
+                || !canjeDTO.getUsuarioId().equals(existente.getUsuario().getIdUsuario())))
+                || (canjeDTO.getRecompensaId() != null && (existente.getRecompensa() == null
+                || !canjeDTO.getRecompensaId().equals(existente.getRecompensa().getIdRecompensa()))))) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
+                    "No se puede cambiar el usuario o la recompensa de un canje completado.");
+        }
+        if (canjeDTO.getFecha() != null) existente.setFecha(canjeDTO.getFecha());
+        if (canjeDTO.getEstado() != null) existente.setEstado(canjeDTO.getEstado());
+        if (canjeDTO.getUsuarioId() != null) {
+            Usuario usuario = usuarioRepository.findById(canjeDTO.getUsuarioId())
+                    .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Usuario no encontrado con ID: " + canjeDTO.getUsuarioId()));
+            existente.setUsuario(usuario);
+        }
+        if (canjeDTO.getRecompensaId() != null) {
+            Recompensa recompensa = recompensaRepository.findById(canjeDTO.getRecompensaId())
+                    .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Recompensa no encontrada con ID: " + canjeDTO.getRecompensaId()));
+            existente.setRecompensa(recompensa);
+        }
+        return canjeRepository.save(existente);
     }
 
     @Transactional
     public void eliminar(Long id) {
-        canjeRepository.deleteById(id);
+        Canje canje = canjeRepository.buscarParaActualizar(id)
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Canje no encontrado con ID: " + id));
+        if (esCompletado(canje.getEstado())) {
+            revertirCanjeCompletado(canje);
+        }
+        canjeRepository.delete(canje);
+    }
+
+    private void revertirCanjeCompletado(Canje canje) {
+        if (canje.getUsuario() == null || canje.getRecompensa() == null
+                || canje.getPuntosConsumidos() == null || canje.getPuntosConsumidos() <= 0) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
+                    "No se puede revertir este canje antiguo con seguridad; no tiene registrado su costo original.");
+        }
+        Usuario usuario = usuarioRepository.buscarParaActualizar(canje.getUsuario().getIdUsuario())
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Usuario del canje no encontrado."));
+        Recompensa recompensa = recompensaRepository.buscarParaActualizar(canje.getRecompensa().getIdRecompensa())
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Recompensa del canje no encontrada."));
+
+        int costo = canje.getPuntosConsumidos();
+        int saldo = Math.addExact(usuario.getPuntosTotales() == null ? 0 : usuario.getPuntosTotales(), costo);
+        usuario.setPuntosTotales(saldo);
+        usuario.setNivel(usuarioService.calcularNivelPorPuntos(saldo));
+        recompensa.setStock(Math.addExact(recompensa.getStock() == null ? 0 : recompensa.getStock(), 1));
+        usuarioRepository.save(usuario);
+        recompensaRepository.save(recompensa);
+
+        HistorialPuntos reverso = new HistorialPuntos();
+        reverso.setUsuario(usuario);
+        reverso.setCantidad(costo);
+        reverso.setFecha(LocalDateTime.now());
+        reverso.setMotivo("Reembolso por eliminación del canje #" + canje.getIdCanje());
+        historialPuntosRepository.save(reverso);
+    }
+
+    private boolean esCompletado(String estado) {
+        return estado != null && "COMPLETADO".equalsIgnoreCase(estado.trim());
     }
 
     // Funciones adicionales integradas del backend unificado.
@@ -119,6 +174,7 @@ public class CanjeService {
 
         // 5. Actualizar Puntos y Stock
         usuario.setPuntosTotales(puntosActuales - recompensa.getCostoPuntos());
+        usuario.setNivel(usuarioService.calcularNivelPorPuntos(usuario.getPuntosTotales()));
         recompensa.setStock(recompensa.getStock() - 1);
 
         usuarioRepository.save(usuario);
@@ -130,6 +186,7 @@ public class CanjeService {
         canje.setEstado("COMPLETADO");
         canje.setUsuario(usuario);
         canje.setRecompensa(recompensa);
+        canje.setPuntosConsumidos(recompensa.getCostoPuntos());
         canje = canjeRepository.save(canje);
 
         // 7. Registrar el movimiento negativo en HistorialPuntos
@@ -144,7 +201,7 @@ public class CanjeService {
         CanjeResponseDTO response = new CanjeResponseDTO();
         response.setIdCanje(canje.getIdCanje());
         response.setNombreRecompensa(recompensa.getNombre());
-        response.setPuntosConsumidos(recompensa.getCostoPuntos());
+        response.setPuntosConsumidos(canje.getPuntosConsumidos());
         response.setPuntosRestantesUsuario(usuario.getPuntosTotales());
         response.setEstado(canje.getEstado());
         response.setFecha(canje.getFecha());

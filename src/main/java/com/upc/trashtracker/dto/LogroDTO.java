@@ -10,4 +10,6 @@ import lombok.NoArgsConstructor;
 public class LogroDTO {
     private String nombre;
     private String criterio;
+    private com.upc.trashtracker.entidades.TipoCriterioLogro tipoCriterio;
+    private Integer cantidadObjetivo;
 }

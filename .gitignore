@@ -36,3 +36,6 @@ build/
 # Archivos locales
 /uploads/
 /target/
+### Secretos y archivos subidos ###
+.env
+uploads/

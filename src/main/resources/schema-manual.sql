@@ -35,6 +35,8 @@ CREATE TABLE rol (
 );
 
 CREATE TABLE usuario (
+    apodo VARCHAR(40),
+    foto_perfil VARCHAR(255),
                          id_usuario BIGSERIAL PRIMARY KEY,
                          nombre VARCHAR(255),
                          correo VARCHAR(150),
@@ -60,7 +62,9 @@ CREATE TABLE recompensa (
 CREATE TABLE logro (
                        id_logro BIGSERIAL PRIMARY KEY,
                        nombre VARCHAR(100),
-                       criterio VARCHAR(255)
+                       criterio VARCHAR(255),
+                       tipo_criterio VARCHAR(40),
+                       cantidad_objetivo INT
 );
 
 CREATE TABLE cuenta_vinculada (
@@ -94,6 +98,7 @@ CREATE TABLE miembro_grupo (
 CREATE TABLE evento (
                         id_evento BIGSERIAL PRIMARY KEY,
                         fecha DATE,
+                        hora TIME,
                         ubicacion VARCHAR(150),
                         grupo_id BIGINT,
                         organizador_id BIGINT
@@ -102,6 +107,8 @@ CREATE TABLE evento (
 CREATE TABLE asistencia_evento (
                                    id_asistencia_evento BIGSERIAL PRIMARY KEY,
                                    confirmado BOOLEAN,
+                                   asistio BOOLEAN,
+                                   fecha_validacion TIMESTAMP,
                                    evento_id BIGINT,
                                    usuario_id BIGINT
 );
@@ -123,11 +130,12 @@ CREATE TABLE mensaje (
 
 CREATE TABLE reporte (
                          id_reporte BIGSERIAL PRIMARY KEY,
-                         descripcion VARCHAR(255),
+                         descripcion VARCHAR(1000),
                          foto_url VARCHAR(255),
                          latitud DECIMAL(9,6),
                          longitud DECIMAL(9,6),
                          estado VARCHAR(20),
+                         puntos_acreditados BOOLEAN,
                          fecha_hora TIMESTAMP,
                          usuario_id BIGINT,
                          tipo_residuo_id BIGINT
@@ -145,6 +153,7 @@ CREATE TABLE canje (
                        id_canje BIGSERIAL PRIMARY KEY,
                        fecha TIMESTAMP,
                        estado VARCHAR(20),
+                       puntos_consumidos INT,
                        usuario_id BIGINT,
                        recompensa_id BIGINT
 );
@@ -159,10 +168,12 @@ CREATE TABLE logro_usuario (
 CREATE TABLE notificacion (
                               id_notificacion BIGSERIAL PRIMARY KEY,
                               tipo VARCHAR(30),
-                              contenido VARCHAR(255),
+                              contenido VARCHAR(1000),
                               leido BOOLEAN,
                               fecha TIMESTAMP,
-                              usuario_id BIGINT
+                              usuario_id BIGINT,
+                              evento_id BIGINT,
+                              CONSTRAINT uk_notificacion_evento_usuario_tipo UNIQUE (evento_id, usuario_id, tipo)
 );
 
 CREATE TABLE conversacion_chatbot (

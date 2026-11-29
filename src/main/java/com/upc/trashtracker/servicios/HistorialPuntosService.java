@@ -13,7 +13,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 
 @Service
 public class HistorialPuntosService {
@@ -24,18 +26,23 @@ public class HistorialPuntosService {
     @Autowired
     private UsuarioRepository usuarioRepository;
 
+    @Autowired
+    private UsuarioService usuarioService;
+
     @Transactional
     public HistorialPuntos guardar(HistorialPuntosDTO historialPuntosDTO) {
+        validarMovimiento(historialPuntosDTO.getCantidad(), historialPuntosDTO.getMotivo());
+        if (historialPuntosDTO.getUsuarioId() == null) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,
+                    "El usuario del movimiento es obligatorio.");
+        }
+        Usuario usuario = ajustarSaldos(Map.of(historialPuntosDTO.getUsuarioId(), historialPuntosDTO.getCantidad()))
+                .get(historialPuntosDTO.getUsuarioId());
         HistorialPuntos historialPuntos = new HistorialPuntos();
         historialPuntos.setCantidad(historialPuntosDTO.getCantidad());
         historialPuntos.setMotivo(historialPuntosDTO.getMotivo());
         historialPuntos.setFecha(historialPuntosDTO.getFecha() != null ? historialPuntosDTO.getFecha() : LocalDateTime.now());
-
-        if (historialPuntosDTO.getUsuarioId() != null) {
-            Usuario usuario = usuarioRepository.findById(historialPuntosDTO.getUsuarioId())
-                    .orElseThrow(() -> new RuntimeException("Usuario no encontrado con ID: " + historialPuntosDTO.getUsuarioId()));
-            historialPuntos.setUsuario(usuario);
-        }
+        historialPuntos.setUsuario(usuario);
         return historialPuntosRepository.save(historialPuntos);
     }
 
@@ -49,35 +56,49 @@ public class HistorialPuntosService {
 
     @Transactional
     public HistorialPuntos actualizar(Long id, HistorialPuntosDTO historialPuntosDTO) {
-        return historialPuntosRepository.findById(id).map(existente -> {
-            existente.setCantidad(historialPuntosDTO.getCantidad());
-            existente.setMotivo(historialPuntosDTO.getMotivo());
-            if (historialPuntosDTO.getFecha() != null) {
-                existente.setFecha(historialPuntosDTO.getFecha());
-            }
-            if (historialPuntosDTO.getUsuarioId() != null) {
-                Usuario usuario = usuarioRepository.findById(historialPuntosDTO.getUsuarioId())
-                        .orElseThrow(() -> new RuntimeException("Usuario no encontrado con ID: " + historialPuntosDTO.getUsuarioId()));
-                existente.setUsuario(usuario);
-            }
-            return historialPuntosRepository.save(existente);
-        }).orElseThrow(() -> new RuntimeException("Historial de puntos no encontrado con ID: " + id));
+        validarMovimiento(historialPuntosDTO.getCantidad(), historialPuntosDTO.getMotivo());
+        if (historialPuntosDTO.getUsuarioId() == null) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,
+                    "El usuario del movimiento es obligatorio.");
+        }
+        HistorialPuntos existente = historialPuntosRepository.buscarParaActualizar(id)
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Historial de puntos no encontrado con ID: " + id));
+        validarMovimientoExistente(existente);
+        protegerMovimientoAutomatico(existente.getMotivo());
+
+        Map<Long, Integer> deltas = new TreeMap<>();
+        if (existente.getUsuario() != null) {
+            deltas.merge(existente.getUsuario().getIdUsuario(), -existente.getCantidad(), (a, b) -> Math.addExact(a, b));
+        }
+        deltas.merge(historialPuntosDTO.getUsuarioId(), historialPuntosDTO.getCantidad(), (a, b) -> Math.addExact(a, b));
+        Usuario nuevoUsuario = ajustarSaldos(deltas).get(historialPuntosDTO.getUsuarioId());
+
+        existente.setCantidad(historialPuntosDTO.getCantidad());
+        existente.setMotivo(historialPuntosDTO.getMotivo());
+        existente.setUsuario(nuevoUsuario);
+        if (historialPuntosDTO.getFecha() != null) existente.setFecha(historialPuntosDTO.getFecha());
+        return historialPuntosRepository.save(existente);
     }
 
     @Transactional
     public void eliminar(Long id) {
-        historialPuntosRepository.deleteById(id);
+        HistorialPuntos existente = historialPuntosRepository.buscarParaActualizar(id)
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Historial de puntos no encontrado con ID: " + id));
+        validarMovimientoExistente(existente);
+        protegerMovimientoAutomatico(existente.getMotivo());
+        ajustarSaldos(Map.of(existente.getUsuario().getIdUsuario(), -existente.getCantidad()));
+        historialPuntosRepository.delete(existente);
     }
 
     // Funciones adicionales integradas del backend unificado.
     @Transactional
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMINISTRADOR')")
     public PuntosResponseDTO insertarPuntos(PuntosRequestDTO request) {
-        if (request.getPuntos() == null || request.getPuntos() <= 0 || request.getMotivo() == null || request.getMotivo().isBlank()) {
+        if (request.getIdUsuario() == null || request.getPuntos() == null || request.getPuntos() <= 0 || request.getMotivo() == null || request.getMotivo().isBlank()) {
             throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "Puntos positivos y motivo obligatorios");
         }
-        Usuario usuario = usuarioRepository.buscarParaActualizar(request.getIdUsuario())
-                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND, "Usuario no encontrado con ID: " + request.getIdUsuario()));
+        protegerMovimientoAutomatico(request.getMotivo());
+        Usuario usuario = ajustarSaldos(Map.of(request.getIdUsuario(), request.getPuntos())).get(request.getIdUsuario());
 
         // 1. Registrar en el historial
         HistorialPuntos historial = new HistorialPuntos();
@@ -87,15 +108,7 @@ public class HistorialPuntosService {
         historial.setUsuario(usuario);
         historial = historialPuntosRepository.save(historial);
 
-        // 2. Acumular puntos en la entidad Usuario
-        int saldoActual = usuario.getPuntosTotales() != null ? usuario.getPuntosTotales() : 0;
-        int nuevoSaldo = Math.addExact(saldoActual, request.getPuntos());
-        usuario.setPuntosTotales(nuevoSaldo);
-
-        // (Lógica opcional HU046: Subida automática de nivel)
-        usuario.setNivel(nuevoSaldo < 100 ? 1 : nuevoSaldo < 300 ? 2 : nuevoSaldo < 600 ? 3 : nuevoSaldo < 1000 ? 4 : 5);
-
-        usuarioRepository.save(usuario);
+        int nuevoSaldo = usuario.getPuntosTotales();
 
         // 3. Retornar DTO con la respuesta limpia
         PuntosResponseDTO response = new PuntosResponseDTO();
@@ -106,5 +119,53 @@ public class HistorialPuntosService {
         response.setPuntosTotalesUsuario(nuevoSaldo);
 
         return response;
+    }
+
+    private void validarMovimiento(Integer cantidad, String motivo) {
+        if (cantidad == null || cantidad == 0 || motivo == null || motivo.isBlank()) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,
+                    "La cantidad distinta de cero y el motivo son obligatorios.");
+        }
+        protegerMovimientoAutomatico(motivo);
+    }
+
+    private void validarMovimientoExistente(HistorialPuntos movimiento) {
+        if (movimiento.getUsuario() == null || movimiento.getCantidad() == null) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
+                    "El movimiento no tiene usuario o cantidad válidos y no se puede ajustar con seguridad.");
+        }
+    }
+
+    private void protegerMovimientoAutomatico(String motivo) {
+        if (motivo != null && (motivo.startsWith("Canje de Recompensa:")
+                || motivo.startsWith("Reporte #")
+                || motivo.startsWith("Reembolso por eliminación del canje #"))) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
+                    "Los movimientos generados automáticamente no se editan ni eliminan por separado.");
+        }
+    }
+
+    private Map<Long, Usuario> ajustarSaldos(Map<Long, Integer> deltas) {
+        Map<Long, Usuario> usuarios = new TreeMap<>();
+        for (Long idUsuario : deltas.keySet()) {
+            if (idUsuario != null && !usuarios.containsKey(idUsuario)) {
+                Usuario usuario = usuarioRepository.buscarParaActualizar(idUsuario)
+                        .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Usuario no encontrado con ID: " + idUsuario));
+                usuarios.put(idUsuario, usuario);
+            }
+        }
+        for (Map.Entry<Long, Integer> movimiento : deltas.entrySet()) {
+            Usuario usuario = usuarios.get(movimiento.getKey());
+            if (usuario == null) continue;
+            int saldo = Math.addExact(usuario.getPuntosTotales() == null ? 0 : usuario.getPuntosTotales(), movimiento.getValue());
+            if (saldo < 0) {
+                throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
+                        "La operación dejaría el saldo del usuario en negativo.");
+            }
+            usuario.setPuntosTotales(saldo);
+            usuario.setNivel(usuarioService.calcularNivelPorPuntos(saldo));
+            usuarioRepository.save(usuario);
+        }
+        return usuarios;
     }
 }
