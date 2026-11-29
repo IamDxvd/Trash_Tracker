@@ -29,7 +29,7 @@ public class CuentaVinculadaService {
 
         if (cuentaVinculadaDTO.getUsuarioId() != null) {
             Usuario usuario = usuarioRepository.findById(cuentaVinculadaDTO.getUsuarioId())
-                    .orElseThrow(() -> new RuntimeException("Usuario no encontrado con ID: " + cuentaVinculadaDTO.getUsuarioId()));
+                    .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Usuario no encontrado con ID: " + cuentaVinculadaDTO.getUsuarioId()));
             cuentaVinculada.setUsuario(usuario);
         }
         return cuentaVinculadaRepository.save(cuentaVinculada);
@@ -50,11 +50,11 @@ public class CuentaVinculadaService {
             existente.setIdExterno(cuentaVinculadaDTO.getIdExterno());
             if (cuentaVinculadaDTO.getUsuarioId() != null) {
                 Usuario usuario = usuarioRepository.findById(cuentaVinculadaDTO.getUsuarioId())
-                        .orElseThrow(() -> new RuntimeException("Usuario no encontrado con ID: " + cuentaVinculadaDTO.getUsuarioId()));
+                        .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Usuario no encontrado con ID: " + cuentaVinculadaDTO.getUsuarioId()));
                 existente.setUsuario(usuario);
             }
             return cuentaVinculadaRepository.save(existente);
-        }).orElseThrow(() -> new RuntimeException("Cuenta vinculada no encontrada con ID: " + id));
+        }).orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Cuenta vinculada no encontrada con ID: " + id));
     }
 
     @Transactional
