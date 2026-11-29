@@ -30,4 +30,35 @@ public class AccesoIntegracion {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "La operacion debe pertenecer al usuario autenticado");
         }
     }
+
+    public boolean esAdmin() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMINISTRADOR".equals(a.getAuthority()));
+    }
+
+    public boolean esPropietarioOAdmin(Long id) { return esAdmin() || esPropietario(id); }
+
+    /** El recurso debe pertenecer al usuario autenticado, salvo que sea administrador. */
+    public void exigirPropietarioOAdmin(Long idUsuario) {
+        if (!esPropietarioOAdmin(idUsuario)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No tienes permiso sobre este recurso");
+        }
+    }
+
+    public void exigirAdmin() {
+        if (!esAdmin()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Solo un administrador puede realizar esta operacion");
+        }
+    }
+
+    /** Un ciudadano solo puede actuar como si mismo; el administrador puede indicar otro usuario. */
+    public Long usuarioDestino(Long solicitado) {
+        if (esAdmin() && solicitado != null) return solicitado;
+        Long actual = usuarioActualId();
+        if (solicitado != null && !solicitado.equals(actual)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "La operacion debe pertenecer al usuario autenticado");
+        }
+        return actual;
+    }
 }
