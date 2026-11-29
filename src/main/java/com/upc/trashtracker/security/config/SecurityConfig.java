@@ -50,6 +50,7 @@ public class SecurityConfig {
         http.csrf(AbstractHttpConfigurer::disable) // no aplica en una API REST con JWT
                 .cors(Customizer.withDefaults())
                 .authorizeHttpRequests(auth -> auth
+                        .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ASYNC).permitAll()
                         .requestMatchers("/api/authenticate", "/api/usuario/registro", "/error", "/files/**").permitAll()
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/api-docs/**", "/v3/api-docs/**").permitAll()
                         .anyRequest().authenticated())
