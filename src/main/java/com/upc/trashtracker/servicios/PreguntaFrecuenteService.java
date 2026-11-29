@@ -40,7 +40,7 @@ public class PreguntaFrecuenteService {
             existente.setRespuesta(preguntaFrecuenteDTO.getRespuesta());
             existente.setCategoria(preguntaFrecuenteDTO.getCategoria());
             return preguntaFrecuenteRepository.save(existente);
-        }).orElseThrow(() -> new RuntimeException("Pregunta frecuente no encontrada con ID: " +id));
+        }).orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Pregunta frecuente no encontrada con ID: " +id));
     }
 
     @Transactional
