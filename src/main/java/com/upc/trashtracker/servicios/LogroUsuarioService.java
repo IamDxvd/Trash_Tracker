@@ -32,17 +32,25 @@ public class LogroUsuarioService {
 
     @Transactional
     public LogroUsuario guardar(LogroUsuarioDTO logroUsuarioDTO) {
+        if (logroUsuarioDTO.getUsuarioId() == null || logroUsuarioDTO.getLogroId() == null) {
+            throw new IllegalArgumentException("Usuario y logro obligatorios.");
+        }
+        usuarioRepository.buscarParaActualizar(logroUsuarioDTO.getUsuarioId())
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Usuario no encontrado."));
+        var previo = logroUsuarioRepository.findByUsuarioIdUsuario(logroUsuarioDTO.getUsuarioId()).stream()
+                .filter(l -> l.getLogro() != null && l.getLogro().getIdLogro().equals(logroUsuarioDTO.getLogroId())).findFirst();
+        if (previo.isPresent()) return previo.get();
         LogroUsuario logroUsuario = new LogroUsuario();
         logroUsuario.setFechaObtenido(logroUsuarioDTO.getFechaObtenido() != null ? logroUsuarioDTO.getFechaObtenido() : LocalDate.now());
 
         if (logroUsuarioDTO.getUsuarioId() != null) {
             Usuario usuario = usuarioRepository.findById(logroUsuarioDTO.getUsuarioId())
-                    .orElseThrow(() -> new RuntimeException("Usuario no encontrado con ID: " + logroUsuarioDTO.getUsuarioId()));
+                    .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Usuario no encontrado con ID: " + logroUsuarioDTO.getUsuarioId()));
             logroUsuario.setUsuario(usuario);
         }
         if (logroUsuarioDTO.getLogroId() != null) {
             Logro logro = logroRepository.findById(logroUsuarioDTO.getLogroId())
-                    .orElseThrow(() -> new RuntimeException("Logro no encontrado con ID: " + logroUsuarioDTO.getLogroId()));
+                    .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Logro no encontrado con ID: " + logroUsuarioDTO.getLogroId()));
             logroUsuario.setLogro(logro);
         }
         return logroUsuarioRepository.save(logroUsuario);
@@ -64,16 +72,16 @@ public class LogroUsuarioService {
             }
             if (logroUsuarioDTO.getUsuarioId() != null) {
                 Usuario usuario = usuarioRepository.findById(logroUsuarioDTO.getUsuarioId())
-                        .orElseThrow(() -> new RuntimeException("Usuario no encontrado con ID: " + logroUsuarioDTO.getUsuarioId()));
+                        .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Usuario no encontrado con ID: " + logroUsuarioDTO.getUsuarioId()));
                 existente.setUsuario(usuario);
             }
             if (logroUsuarioDTO.getLogroId() != null) {
                 Logro logro = logroRepository.findById(logroUsuarioDTO.getLogroId())
-                        .orElseThrow(() -> new RuntimeException("Logro no encontrado con ID: " + logroUsuarioDTO.getLogroId()));
+                        .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Logro no encontrado con ID: " + logroUsuarioDTO.getLogroId()));
                 existente.setLogro(logro);
             }
             return logroUsuarioRepository.save(existente);
-        }).orElseThrow(() -> new RuntimeException("Logro de usuario no encontrado con ID: " + id));
+        }).orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Logro de usuario no encontrado con ID: " + id));
     }
 
     @Transactional
@@ -88,8 +96,8 @@ public class LogroUsuarioService {
         usuarioRepository.buscarParaActualizar(request.getIdUsuario())
                 .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND, "Usuario no encontrado"));
         // Validar si ya lo tiene desbloqueado
-        Optional<LogroUsuario> existente = logroUsuarioRepository
-                .findByUsuarioIdUsuarioAndLogroIdLogro(request.getIdUsuario(), request.getIdLogro());
+        Optional<LogroUsuario> existente = logroUsuarioRepository.findByUsuarioIdUsuario(request.getIdUsuario()).stream()
+                .filter(l -> l.getLogro() != null && l.getLogro().getIdLogro().equals(request.getIdLogro())).findFirst();
 
         if (existente.isPresent()) {
             LogroUsuario lu = existente.get();
