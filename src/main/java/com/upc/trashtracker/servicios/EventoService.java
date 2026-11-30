@@ -25,24 +25,33 @@ public class EventoService {
 
     @Autowired
     private UsuarioRepository usuarioRepository;
+    @Autowired
+    private AvisoEventoService avisos;
 
     @Transactional
     public Evento guardar(EventoDTO eventoDTO) {
+        exigirHora(eventoDTO);
         Evento evento = new Evento();
         evento.setFecha(eventoDTO.getFecha());
+        evento.setHora(eventoDTO.getHora());
         evento.setUbicacion(eventoDTO.getUbicacion());
 
         if (eventoDTO.getGrupoId() != null) {
             Grupo grupo = grupoRepository.findById(eventoDTO.getGrupoId())
-                    .orElseThrow(() -> new RuntimeException("Grupo no encontrado con ID: " + eventoDTO.getGrupoId()));
+                    .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Grupo no encontrado con ID: " + eventoDTO.getGrupoId()));
             evento.setGrupo(grupo);
         }
         if (eventoDTO.getOrganizadorId() != null) {
             Usuario organizador = usuarioRepository.findById(eventoDTO.getOrganizadorId())
-                    .orElseThrow(() -> new RuntimeException("Usuario no encontrado con ID: " + eventoDTO.getOrganizadorId()));
+                    .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Usuario no encontrado con ID: " + eventoDTO.getOrganizadorId()));
             evento.setOrganizador(organizador);
         }
-        return eventoRepository.save(evento);
+        if (evento.getFecha() == null || evento.getUbicacion() == null || evento.getUbicacion().isBlank()) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "Fecha y ubicación del evento obligatorias.");
+        }
+        Evento guardado = eventoRepository.saveAndFlush(evento);
+        avisos.generar(guardado.getIdEvento());
+        return guardado;
     }
 
     public List<Evento> listarTodos() {
@@ -55,25 +64,34 @@ public class EventoService {
 
     @Transactional
     public Evento actualizar(Long id, EventoDTO eventoDTO) {
+        exigirHora(eventoDTO);
         return eventoRepository.findById(id).map(existente -> {
             existente.setFecha(eventoDTO.getFecha());
+            existente.setHora(eventoDTO.getHora());
             existente.setUbicacion(eventoDTO.getUbicacion());
             if (eventoDTO.getGrupoId() != null) {
                 Grupo grupo = grupoRepository.findById(eventoDTO.getGrupoId())
-                        .orElseThrow(() -> new RuntimeException("Grupo no encontrado con ID: " + eventoDTO.getGrupoId()));
+                        .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Grupo no encontrado con ID: " + eventoDTO.getGrupoId()));
                 existente.setGrupo(grupo);
             }
             if (eventoDTO.getOrganizadorId() != null) {
                 Usuario organizador = usuarioRepository.findById(eventoDTO.getOrganizadorId())
-                        .orElseThrow(() -> new RuntimeException("Usuario no encontrado con ID: " + eventoDTO.getOrganizadorId()));
+                        .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Usuario no encontrado con ID: " + eventoDTO.getOrganizadorId()));
                 existente.setOrganizador(organizador);
             }
             return eventoRepository.save(existente);
-        }).orElseThrow(() -> new RuntimeException("Evento no encontrado con ID: " + id));
+        }).orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Evento no encontrado con ID: " + id));
     }
 
     @Transactional
     public void eliminar(Long id) {
         eventoRepository.deleteById(id);
+    }
+
+    private void exigirHora(EventoDTO dto) {
+        if (dto.getHora() == null) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, "La hora del evento es obligatoria.");
+        }
     }
 }
