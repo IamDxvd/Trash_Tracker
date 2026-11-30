@@ -1,7 +1,5 @@
 package com.upc.trashtracker.entidades;
 
-import com.fasterxml.jackson.annotation.JsonBackReference;
-import com.fasterxml.jackson.annotation.JsonManagedReference;
 import jakarta.persistence.*;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -25,25 +23,28 @@ public class Evento {
     @Column(name = "fecha")
     private LocalDate fecha;
 
+    @Column(name = "hora")
+    private java.time.LocalTime hora;
+
     @Column(name = "ubicacion")
     private String ubicacion;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "grupo_id")
-    @JsonBackReference
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private Grupo grupo;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "organizador_id")
-    @JsonBackReference
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private Usuario organizador;
 
     @OneToMany(mappedBy = "evento", cascade = CascadeType.ALL, orphanRemoval = true)
-    @JsonManagedReference
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private List<AsistenciaEvento> asistencias = new ArrayList<>();
 
     @OneToMany(mappedBy = "evento", cascade = CascadeType.ALL, orphanRemoval = true)
-    @JsonManagedReference
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private List<FotoEvento> fotos = new ArrayList<>();
 
 }
