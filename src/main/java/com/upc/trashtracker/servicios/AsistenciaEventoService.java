@@ -33,12 +33,12 @@ public class AsistenciaEventoService {
 
         if (asistenciaEventoDTO.getEventoId() != null) {
             Evento evento = eventoRepository.findById(asistenciaEventoDTO.getEventoId())
-                    .orElseThrow(() -> new RuntimeException("Evento no encontrado con ID: " + asistenciaEventoDTO.getEventoId()));
+                    .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Evento no encontrado con ID: " + asistenciaEventoDTO.getEventoId()));
             asistenciaEvento.setEvento(evento);
         }
         if (asistenciaEventoDTO.getUsuarioId() != null) {
             Usuario usuario = usuarioRepository.findById(asistenciaEventoDTO.getUsuarioId())
-                    .orElseThrow(() -> new RuntimeException("Usuario no encontrado con ID: " + asistenciaEventoDTO.getUsuarioId()));
+                    .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Usuario no encontrado con ID: " + asistenciaEventoDTO.getUsuarioId()));
             asistenciaEvento.setUsuario(usuario);
         }
         return asistenciaEventoRepository.save(asistenciaEvento);
@@ -55,21 +55,29 @@ public class AsistenciaEventoService {
     @Transactional
     public AsistenciaEvento actualizar(Long id, AsistenciaEventoDTO asistenciaEventoDTO) {
         return asistenciaEventoRepository.findById(id).map(existente -> {
+            boolean cambiaEvento = asistenciaEventoDTO.getEventoId() != null
+                    && (existente.getEvento() == null || !asistenciaEventoDTO.getEventoId().equals(existente.getEvento().getIdEvento()));
+            boolean cambiaUsuario = asistenciaEventoDTO.getUsuarioId() != null
+                    && (existente.getUsuario() == null || !asistenciaEventoDTO.getUsuarioId().equals(existente.getUsuario().getIdUsuario()));
+            if (cambiaEvento || cambiaUsuario) {
+                existente.setAsistio(null);
+                existente.setFechaValidacion(null);
+            }
             if (asistenciaEventoDTO.getConfirmado() != null) {
                 existente.setConfirmado(asistenciaEventoDTO.getConfirmado());
             }
             if (asistenciaEventoDTO.getEventoId() != null) {
                 Evento evento = eventoRepository.findById(asistenciaEventoDTO.getEventoId())
-                        .orElseThrow(() -> new RuntimeException("Evento no encontrado con ID: " + asistenciaEventoDTO.getEventoId()));
+                        .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Evento no encontrado con ID: " + asistenciaEventoDTO.getEventoId()));
                 existente.setEvento(evento);
             }
             if (asistenciaEventoDTO.getUsuarioId() != null) {
                 Usuario usuario = usuarioRepository.findById(asistenciaEventoDTO.getUsuarioId())
-                        .orElseThrow(() -> new RuntimeException("Usuario no encontrado con ID: " + asistenciaEventoDTO.getUsuarioId()));
+                        .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Usuario no encontrado con ID: " + asistenciaEventoDTO.getUsuarioId()));
                 existente.setUsuario(usuario);
             }
             return asistenciaEventoRepository.save(existente);
-        }).orElseThrow(() -> new RuntimeException("Asistencia a evento no encontrada con ID: " + id));
+        }).orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Asistencia a evento no encontrada con ID: " + id));
     }
 
     @Transactional
