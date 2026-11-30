@@ -17,6 +17,7 @@ public class EventoResponseDTO {
     private Long organizadorId;
     private String organizadorNombre;
     private LocalDate fecha;
+    private java.time.LocalTime hora;
     private String ubicacion;
     private Long totalConfirmados;
 }

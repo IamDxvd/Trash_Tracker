@@ -9,5 +9,6 @@ public class EventoRequestDTO {
     private Long grupoId;
     private Long organizadorId;
     private LocalDate fecha;
+    private java.time.LocalTime hora;
     private String ubicacion;
 }

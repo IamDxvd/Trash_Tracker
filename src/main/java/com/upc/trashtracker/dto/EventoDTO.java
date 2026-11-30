@@ -11,6 +11,7 @@ import java.time.LocalDate;
 @AllArgsConstructor
 public class EventoDTO {
     private LocalDate fecha;
+    private java.time.LocalTime hora;
     private String ubicacion;
     private Long grupoId;
     private Long organizadorId;
