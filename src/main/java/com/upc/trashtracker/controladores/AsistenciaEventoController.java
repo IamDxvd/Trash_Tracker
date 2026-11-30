@@ -1,50 +1,68 @@
 package com.upc.trashtracker.controladores;
 
-import com.upc.trashtracker.dto.AsistenciaEventoDTO;
-import org.springframework.security.access.prepost.PreAuthorize;
-
-import com.upc.trashtracker.entidades.AsistenciaEvento;
-import com.upc.trashtracker.servicios.AsistenciaEventoService;
-import org.springframework.beans.factory.annotation.Autowired;
+import com.upc.trashtracker.dto.*;
+import com.upc.trashtracker.dto.respuesta.*;
+import com.upc.trashtracker.entidades.*;
+import com.upc.trashtracker.repositorio.*;
+import com.upc.trashtracker.security.services.AccesoIntegracion;
+import com.upc.trashtracker.servicios.*;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+import static com.upc.trashtracker.controladores.Rutas.*;
+
 @RestController
 @RequestMapping("/api/asistencia-evento")
 @PreAuthorize("hasAnyRole('CIUDADANO', 'ADMINISTRADOR')")
+@RequiredArgsConstructor
 public class AsistenciaEventoController {
+    private final AsistenciaEventoService servicio;
+    private final AsistenciaEventoRepository repositorio;
+    private final AccesoIntegracion acceso;
 
-    @Autowired
-    private AsistenciaEventoService asistenciaEventoService;
-
-    @PostMapping("/insertar")
-    public ResponseEntity<AsistenciaEvento> guardar(@RequestBody AsistenciaEventoDTO asistenciaEventoDTO) {
-        return new ResponseEntity<>(asistenciaEventoService.guardar(asistenciaEventoDTO), HttpStatus.CREATED);
+    @PostMapping({INSERTAR, REGISTRAR})
+    public ResponseEntity<AsistenciaEventoRespuesta> guardar(@RequestBody AsistenciaEventoDTO dto) {
+        dto.setUsuarioId(acceso.usuarioDestino(dto.getUsuarioId()));
+        return new ResponseEntity<>(AsistenciaEventoRespuesta.de(servicio.guardar(dto)), HttpStatus.CREATED);
     }
 
-    @GetMapping("/listar")
-    public ResponseEntity<List<AsistenciaEvento>> listarTodos() {
-        return ResponseEntity.ok(asistenciaEventoService.listarTodos());
+    @GetMapping({LISTAR, LISTADO})
+    public List<AsistenciaEventoRespuesta> listar() {
+        List<AsistenciaEvento> lista = acceso.esAdmin() ? servicio.listarTodos()
+                : repositorio.findByUsuarioIdUsuario(acceso.usuarioActualId());
+        return mapear(lista, AsistenciaEventoRespuesta::de);
     }
 
-    @GetMapping("/buscar-por-Id/{id}")
-    public ResponseEntity<AsistenciaEvento> buscarPorId(@PathVariable Long id) {
-        return asistenciaEventoService.buscarPorId(id)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+    @GetMapping({BUSCAR, BUSCAR_ANTIGUO})
+    public AsistenciaEventoRespuesta buscarPorId(@PathVariable Long id) {
+        return AsistenciaEventoRespuesta.de(obtenerPropia(id));
     }
 
-    @PutMapping("/actualizar/{id}")
-    public ResponseEntity<AsistenciaEvento> actualizar(@PathVariable Long id, @RequestBody AsistenciaEventoDTO asistenciaEventoDTO) {
-        return ResponseEntity.ok(asistenciaEventoService.actualizar(id, asistenciaEventoDTO));
+    @PutMapping({ACTUALIZAR, MODIFICAR})
+    public AsistenciaEventoRespuesta actualizar(@PathVariable Long id, @RequestBody AsistenciaEventoDTO dto) {
+        obtenerPropia(id);
+        if (!acceso.esAdmin()) {
+            dto.setUsuarioId(null);
+            dto.setEventoId(null);
+        }
+        return AsistenciaEventoRespuesta.de(servicio.actualizar(id, dto));
     }
 
-    @DeleteMapping("/eliminar/{id}")
+    @DeleteMapping({ELIMINAR, BORRAR})
     public ResponseEntity<Void> eliminar(@PathVariable Long id) {
-        asistenciaEventoService.eliminar(id);
+        obtenerPropia(id);
+        servicio.eliminar(id);
         return ResponseEntity.noContent().build();
+    }
+
+    private AsistenciaEvento obtenerPropia(Long id) {
+        AsistenciaEvento a = o404(servicio.buscarPorId(id), "Asistencia", id);
+        acceso.exigirPropietarioOAdmin(a.getUsuario() != null ? a.getUsuario().getIdUsuario() : null);
+        return a;
     }
 }

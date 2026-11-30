@@ -33,12 +33,12 @@ public class FotoEventoService {
 
         if (fotoEventoDTO.getEventoId() != null) {
             Evento evento = eventoRepository.findById(fotoEventoDTO.getEventoId())
-                    .orElseThrow(() -> new RuntimeException("Evento no encontrado con ID: " + fotoEventoDTO.getEventoId()));
+                    .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Evento no encontrado con ID: " + fotoEventoDTO.getEventoId()));
             fotoEvento.setEvento(evento);
         }
         if (fotoEventoDTO.getUsuarioId() != null) {
             Usuario usuario = usuarioRepository.findById(fotoEventoDTO.getUsuarioId())
-                    .orElseThrow(() -> new RuntimeException("Usuario no encontrado con ID: " + fotoEventoDTO.getUsuarioId()));
+                    .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Usuario no encontrado con ID: " + fotoEventoDTO.getUsuarioId()));
             fotoEvento.setUsuario(usuario);
         }
         return fotoEventoRepository.save(fotoEvento);
@@ -58,16 +58,16 @@ public class FotoEventoService {
             existente.setUrlFoto(fotoEventoDTO.getUrlFoto());
             if (fotoEventoDTO.getEventoId() != null) {
                 Evento evento = eventoRepository.findById(fotoEventoDTO.getEventoId())
-                        .orElseThrow(() -> new RuntimeException("Evento no encontrado con ID: " + fotoEventoDTO.getEventoId()));
+                        .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Evento no encontrado con ID: " + fotoEventoDTO.getEventoId()));
                 existente.setEvento(evento);
             }
             if (fotoEventoDTO.getUsuarioId() != null) {
                 Usuario usuario = usuarioRepository.findById(fotoEventoDTO.getUsuarioId())
-                        .orElseThrow(() -> new RuntimeException("Usuario no encontrado con ID: " + fotoEventoDTO.getUsuarioId()));
+                        .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Usuario no encontrado con ID: " + fotoEventoDTO.getUsuarioId()));
                 existente.setUsuario(usuario);
             }
             return fotoEventoRepository.save(existente);
-        }).orElseThrow(() -> new RuntimeException("Foto de evento no encontrada con ID: " + id));
+        }).orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Foto de evento no encontrada con ID: " + id));
     }
 
     @Transactional

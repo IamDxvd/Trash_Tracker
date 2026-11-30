@@ -24,6 +24,17 @@ public class EventoComunidadController {
     @Autowired
     private EventoComunidadService eventoComunidadService;
 
+    @GetMapping("/{idEvento}/participantes")
+    public List<com.upc.trashtracker.dto.ParticipanteEventoDTO> participantes(@PathVariable Long idEvento) {
+        return eventoComunidadService.participantes(idEvento);
+    }
+
+    @PatchMapping("/{idEvento}/asistencia/{usuarioId}")
+    public com.upc.trashtracker.dto.ParticipanteEventoDTO validarAsistencia(
+            @PathVariable Long idEvento, @PathVariable Long usuarioId, @RequestParam boolean asistio) {
+        return eventoComunidadService.validarAsistencia(idEvento, usuarioId, asistio);
+    }
+
 
     @PostMapping("/crear")
     public ResponseEntity<EventoResponseDTO> crear(@RequestBody EventoRequestDTO request) {

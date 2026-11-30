@@ -32,7 +32,7 @@ public class NotificacionService {
 
         if (notificacionDTO.getUsuarioId() != null) {
             Usuario usuario = usuarioRepository.findById(notificacionDTO.getUsuarioId())
-                    .orElseThrow(() -> new RuntimeException("Usuario no encontrado con ID: " + notificacionDTO.getUsuarioId()));
+                    .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Usuario no encontrado con ID: " + notificacionDTO.getUsuarioId()));
             notificacion.setUsuario(usuario);
         }
         return notificacionRepository.save(notificacion);
@@ -60,11 +60,11 @@ public class NotificacionService {
             }
             if (notificacionDTO.getUsuarioId() != null) {
                 Usuario usuario = usuarioRepository.findById(notificacionDTO.getUsuarioId())
-                        .orElseThrow(() -> new RuntimeException("Usuario no encontrado con ID: " + notificacionDTO.getUsuarioId()));
+                        .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Usuario no encontrado con ID: " + notificacionDTO.getUsuarioId()));
                 existente.setUsuario(usuario);
             }
             return notificacionRepository.save(existente);
-        }).orElseThrow(() -> new RuntimeException("Notificación no encontrada con ID: " + id));
+        }).orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Notificación no encontrada con ID: " + id));
     }
 
     @Transactional
