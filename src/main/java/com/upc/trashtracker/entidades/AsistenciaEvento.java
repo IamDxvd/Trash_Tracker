@@ -1,6 +1,5 @@
 package com.upc.trashtracker.entidades;
 
-import com.fasterxml.jackson.annotation.JsonBackReference;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -21,14 +20,20 @@ public class AsistenciaEvento {
     @Column(name = "confirmado")
     private Boolean confirmado;
 
+    @Column(name = "asistio")
+    private Boolean asistio;
+
+    @Column(name = "fecha_validacion")
+    private java.time.LocalDateTime fechaValidacion;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "evento_id")
-    @JsonBackReference
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private Evento evento;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "usuario_id")
-    @JsonBackReference
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private Usuario usuario;
 
 }
